@@ -4,7 +4,7 @@ Phase 2 is where you go looking for the specific *shapes* of bad behavior. The f
 
 The methodology: enumerate the known attack patterns, run a targeted check for each, report what was found and what wasn't. Vague reassurance is worse than useless here — the user needs to know which wires you actually traced.
 
-This phase has six categories. Run all six in any non-trivial review. They're independent — finding nothing in one doesn't tell you anything about the others.
+This phase has eight categories. Run all eight in any non-trivial review. They're independent — finding nothing in one doesn't tell you anything about the others.
 
 ## 1. Phone-home, telemetry, and "feature calls"
 
@@ -285,11 +285,85 @@ grep -B 2 -A 3 'secrets\.' .github/workflows/*.yml
 
 The danger pattern: `run: echo "Hello ${{ github.event.pull_request.title }}"` — that's shell-injectable from PR titles. Same goes for `github.head_ref`, `github.event.issue.body`, etc. If the workflow has access to secrets *and* shell-interpolates external input, you have an exfil path.
 
+## 7. Static analysis (SAST) and committed secrets
+
+The patterns this skill greps for in Phase 2 are coarse — they're tuned for high precision (few false positives) and miss things that targeted SAST tools catch. Run a real SAST scan against any project you're seriously considering adopting; it covers the long tail of bug classes that human review misses.
+
+```bash
+# semgrep — best general-purpose, free, runs offline
+semgrep --config=auto .
+
+# CodeQL — free for public repos, deeper analysis, requires GitHub
+# (usually run via .github/workflows/codeql.yml in the project itself)
+
+# Language-specific:
+gosec ./...                           # Go
+bandit -r .                           # Python
+brakeman                              # Ruby on Rails
+cargo-audit / cargo-geiger            # Rust (vulns + unsafe code)
+```
+
+A few minutes of `semgrep --config=auto` against any non-trivial codebase will surface findings worth reading. Most are not exploitable, but the *distribution* of findings is itself a signal: a project with 3 medium-severity matches looks different from one with 200.
+
+### Committed secrets (gitleaks / trufflehog)
+
+Even when current files are clean, the *git history* may have secrets that were committed and then "removed" (still in history). Phase 1 covers this in passing; for Phase 2 it's a focused check:
+
+```bash
+# gitleaks — scans full history by default
+gitleaks detect --no-banner --redact
+
+# trufflehog — also scans across forks/PRs/issues if pointed at GitHub
+trufflehog git file://. --only-verified
+```
+
+Findings here are serious. A project with committed secrets in history has had those secrets exposed for as long as the commit has been public — even if "rotated" since, they were exposed. The follow-up question is: does the project have a pattern of leaks (multiple findings across time), or did this happen once and get cleaned up properly?
+
+The `scripts/scorecard-local.sh` helper runs both `gitleaks` and `semgrep` automatically.
+
+## 8. Provenance and signing — what the project commits to
+
+Beyond static checks, look at what cryptographic claims the project actually makes about its own artifacts. This is the producer-side counterpart of what's covered in `references/release-engineering.md`.
+
+```bash
+# Look at the most recent few releases
+gh release list --repo <org>/<repo> --limit 5
+gh release view <latest-tag> --repo <org>/<repo> --json assets --jq '.assets[].name'
+```
+
+Categorize what you see:
+
+| Asset type | Indicates | Verifiable with |
+|---|---|---|
+| `*.intoto.jsonl` | SLSA provenance attestation | `slsa-verifier verify-artifact` |
+| `*.sig`, `*.cosign.bundle` | cosign signature on the artifact | `cosign verify-blob` |
+| `sbom.cdx.json`, `sbom.spdx.json` | Software Bill of Materials | `bomctl`, `cyclonedx-cli`, manual jq |
+| `checksums.txt` | Integrity manifest (SHA256) | `sha256sum -c` |
+| (none of the above) | Unsigned artifacts | Trust-by-vibes |
+
+Verify what's there. It's a cheap action, and verification *failure* is one of the few things that justifies a hard "don't use this" verdict — successful tampering isn't supposed to look like passing verification, so a verification failure means either the project's release process is broken (still bad) or something more serious.
+
+```bash
+# Verify SLSA provenance against a downloaded artifact
+slsa-verifier verify-artifact <artifact> \
+  --provenance-path <artifact>.intoto.jsonl \
+  --source-uri github.com/<org>/<repo>
+
+# Verify a cosign signature
+cosign verify-blob \
+  --bundle <artifact>.cosign.bundle \
+  --certificate-identity-regexp "https://github.com/<org>/<repo>/.*" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  <artifact>
+```
+
+For projects with no provenance or signing at all: that's normal for the OSS world today, not by itself disqualifying. But it does change Phase 3's recommendation — you're now in "build from source you reviewed, never trust prebuilt artifacts" territory, because the project provides nothing for you to verify against.
+
 ## Phase 2 verdict shape
 
 Structure the Phase 2 output the same way the methodology was run — what was checked, what was found, what wasn't found.
 
-For each of the six categories:
+For each of the eight categories:
 
 - **What I looked for** (the specific patterns, the specific files)
 - **What I found** (concrete: "this env var disables this check, see file:line")

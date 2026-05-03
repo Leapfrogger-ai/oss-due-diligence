@@ -1,0 +1,28 @@
+# Dependabot configuration.
+#
+# Keeps GitHub Actions pinned SHAs up-to-date — when Dependabot finds a new
+# release of an action we use, it opens a PR that bumps both the SHA and
+# the version comment together. This is the maintenance pair to "pin to
+# full SHAs": pinning makes upgrades explicit, dependabot makes them
+# tractable.
+
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+    open-pull-requests-limit: 5
+    groups:
+      # Group all action updates into one PR per week to reduce review load.
+      # Critical security updates still get their own PR via dependabot's
+      # security advisory path; this only groups routine version bumps.
+      github-actions:
+        patterns:
+          - '*'
+    commit-message:
+      prefix: 'chore(deps)'
+      include: scope

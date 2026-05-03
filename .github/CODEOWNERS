@@ -1,0 +1,30 @@
+# CODEOWNERS — defines required reviewers for changes to specific paths.
+# Format: <pattern> <owner> [<owner>...]
+# Owners can be GitHub usernames (@user) or teams (@org/team).
+#
+# This file is itself a useful artifact during reviews of OUR repo: a
+# reviewer can see at a glance who's responsible for what, and GitHub
+# enforces these as required reviewers if branch protection has
+# "Require review from Code Owners" enabled.
+#
+# Replace the placeholder with your actual owners before committing.
+# Suggested ownership scheme:
+
+# Default owner — anything not matched below
+*                              @Leapfrogger-ai/maintainers
+
+# Skill methodology — touching the actual review process
+/SKILL.md                      @Leapfrogger-ai/maintainers
+/references/                   @Leapfrogger-ai/maintainers
+
+# Worked examples — change rate is high, ownership lighter
+/examples/                     @Leapfrogger-ai/maintainers
+
+# Scripts — security-sensitive, require careful review
+/scripts/                      @Leapfrogger-ai/maintainers
+
+# CI / build — most security-sensitive, smallest set of reviewers
+/.github/                      @Leapfrogger-ai/maintainers
+/.gitignore                    @Leapfrogger-ai/maintainers
+/.markdownlint.json            @Leapfrogger-ai/maintainers
+/LICENSE                       @Leapfrogger-ai/maintainers
