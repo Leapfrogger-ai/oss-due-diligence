@@ -84,6 +84,70 @@ Run them with the smallest possible filesystem and network access. The container
 
 Pinning isn't the same as ignoring. Pinned dependencies still need:
 
+### The four highest-leverage individual defenses
+
+These are the small, concrete settings that prevent entire attack classes. If you do nothing else from this Layer, do these four. Each takes a minute.
+
+**1. Disable install scripts globally on machines that run untrusted installs.**
+
+The npm `postinstall` (and pip `setup.py`, gem extconf) attack class is the most demonstrated supply-chain technique today, by margin. It's blocked at the source by:
+
+```bash
+# npm — set in user-level .npmrc, applies to every install
+npm config set ignore-scripts true
+
+# pnpm
+pnpm config set ignore-scripts true
+
+# yarn
+yarn config set enable-scripts false
+```
+
+For pip, the equivalent is structural: `pip install --require-hashes` won't install a package whose hash doesn't match a pre-pinned manifest. Combined with hash-pinned `requirements.txt`, this neutralizes the same attack class.
+
+The cost is real but small: a handful of legitimate packages (esbuild, sqlite3 native bindings, a few others) genuinely need install scripts and will need a per-package allowance. Nearly everything else is fine without.
+
+**2. Pin everything to lockfiles, and use the strict lockfile-enforcing install command in CI.**
+
+```bash
+npm ci          # NOT npm install — fails if lockfile is stale
+pnpm install --frozen-lockfile
+yarn install --immutable
+pip install --require-hashes -r requirements.txt
+cargo build --frozen
+go mod download    # plus go mod verify
+```
+
+The `install` command of every package manager will silently update the lockfile if it can't satisfy the deps as pinned. The `ci` / `frozen` / `immutable` flavors fail loudly instead. You want fail loudly. Set this everywhere, especially in CI.
+
+**3. Pin GitHub Actions to full SHAs, not version tags.**
+
+A version tag (`@v4`) is mutable — the action's maintainer can repoint it. A full SHA cannot be repointed without breaking the cryptographic identity. Tools that automate this:
+
+```bash
+ratchet pin .github/workflows/*.yml    # adds SHAs, keeps tag in comment
+pinact run                             # alternative, similar UX
+```
+
+Add a CI job that re-runs `ratchet check` and fails if anything's unpinned, so an unpinned action can't sneak in via a future PR.
+
+**4. Enforce branch protection on any branch you deploy from.**
+
+```text
+Required:
+  - Pull request before merging
+  - At least 1 approving review (2 for sensitive repos)
+  - Required status checks must pass (your CI, your scanners)
+  - Conversations must be resolved
+  - Linear history
+  - Signed commits
+  - Block force pushes
+  - Block branch deletion
+  - Apply rules to administrators (no bypass)
+```
+
+This is the Amazon two-person review rule, codified. The rule is only as strong as its enforcement — "apply to administrators" matters, otherwise a stressed-out maintainer at 5pm Friday can bypass the whole thing. The recent Kiro outages at Amazon happened because this gate was bypassed; the fix was to reinstate it without exceptions.
+
 ### Lockfile integrity
 
 ```bash

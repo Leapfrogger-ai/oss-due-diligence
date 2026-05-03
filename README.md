@@ -4,11 +4,17 @@ A Claude skill for technical due diligence, security threat assessment, and red-
 
 ## What it does
 
-Encodes a three-phase methodology for assessing OSS projects:
+Encodes a four-phase methodology for assessing OSS projects:
 
-1. **Phase 1 — Due diligence**: identity verification, license, code-quality posture, high-risk surface inventory.
-2. **Phase 2 — Adversarial red-team**: targeted checks for phone-home, sleeper-cell triggers, hidden execution paths, supply-chain footholds, and dangerous CI patterns.
-3. **Phase 3 — Operating posture**: how to adopt, fork, sandbox, and maintain a third-party dependency over time.
+1. **Phase 1 — Due diligence**: identity verification, license, code-quality posture, OpenSSF Scorecard signals, SLSA provenance signals, high-risk surface inventory.
+2. **Phase 2 — Adversarial red-team**: targeted checks for phone-home, sleeper-cell triggers, hidden execution paths, supply-chain footholds, dangerous CI patterns, SAST findings, committed secrets, and verification of any signed releases.
+3. **Phase 3 — Operating posture**: how to adopt, fork, sandbox, and maintain a third-party dependency over time. Leads with the four highest-leverage individual defenses.
+4. **Phase 4 — Incident response**: what to do when a dep you've adopted goes wrong (CVE, maintainer compromise, runtime alert).
+
+Plus two cross-cutting references:
+
+- **Threat modeling** (STRIDE + MITRE ATT&CK) — how to generate checks for project types not pre-covered.
+- **Release engineering** (SLSA, cosign, SBOMs) — both as positive signals to look for during review, and as recipes for the producer side when forking.
 
 The methodology is general but archetype-aware (CLI tool, library, network service, agent harness, build plugin, browser/IDE extension all warrant different emphases).
 
@@ -49,20 +55,32 @@ oss-due-diligence/
 ├── SKILL.md                              ← entry point / router
 ├── README.md                             ← you are here
 ├── LICENSE                               ← MIT
+├── SECURITY.md                           ← vulnerability disclosure policy
 ├── .gitignore
 ├── .markdownlint.json                    ← lint config
-├── .github/workflows/lint.yml            ← CI: markdown lint + shellcheck
+├── .github/
+│   ├── CODEOWNERS                        ← required reviewers per path
+│   ├── dependabot.yml                    ← weekly PR for action SHA bumps
+│   └── workflows/
+│       ├── lint.yml                      ← CI: markdown + shell + frontmatter
+│       └── scorecard.yml                 ← OpenSSF Scorecard self-scan
+├── docs/
+│   └── BRANCH_PROTECTION.md              ← recommended branch settings
 ├── references/
-│   ├── phase-1-due-diligence.md          ← general assessment checklist
-│   ├── phase-2-redteam.md                ← adversarial pattern checks
-│   ├── phase-3-operating-posture.md      ← defensive practices
+│   ├── phase-1-due-diligence.md          ← identity, license, Scorecard signals
+│   ├── phase-2-redteam.md                ← adversarial checks, SAST, signed releases
+│   ├── phase-3-operating-posture.md      ← defensive practices for adoption
+│   ├── phase-4-incident-response.md      ← what to do when something breaks
+│   ├── threat-modeling.md                ← STRIDE + MITRE ATT&CK
+│   ├── release-engineering.md            ← SLSA + cosign + SBOM (producer side)
 │   └── threat-models.md                  ← per-archetype emphasis
 ├── examples/
 │   └── wuphf-review.md                   ← worked example, full arc
 └── scripts/
     ├── quick-survey.sh                   ← orientation: scope, history, manifests
     ├── find-risky-patterns.sh            ← grep recipes for Phase 2 patterns
-    └── check-deps.sh                     ← dependency hygiene per ecosystem
+    ├── check-deps.sh                     ← dependency hygiene per ecosystem
+    └── scorecard-local.sh                ← runs Scorecard, gitleaks, osv-scanner, semgrep, trivy
 ```
 
 The scripts are self-contained Bash, run inside a clone of the repo being reviewed:
@@ -75,6 +93,8 @@ bash <skill-dir>/scripts/find-risky-patterns.sh        # all categories
 bash <skill-dir>/scripts/find-risky-patterns.sh supply # one category
 bash <skill-dir>/scripts/check-deps.sh                 # report only
 bash <skill-dir>/scripts/check-deps.sh --run           # also run installed scanners
+bash <skill-dir>/scripts/scorecard-local.sh            # OpenSSF Scorecard + gitleaks + osv + semgrep + trivy
+bash <skill-dir>/scripts/scorecard-local.sh --json out # also save raw output for review
 ```
 
 ## Design principles

@@ -128,6 +128,69 @@ These don't prove safety, but their presence is a positive signal that the maint
 
 Their absence isn't proof of badness — most small projects don't have all of these. But projects that have *most* of them have visibly thought about supply-chain hygiene, and that correlates with having thought about other threats too.
 
+### OpenSSF Scorecard
+
+OpenSSF Scorecard is the de facto industry tool for measuring this category mechanically. It runs ~18 automated checks against any GitHub repo and produces 0–10 scores for each: Branch-Protection, Code-Review, Token-Permissions, Pinned-Dependencies, Signed-Releases, Dangerous-Workflow, SAST, Vulnerabilities, Maintained, and others.
+
+Two ways to get the score:
+
+```bash
+# 1. Public dataset — instant for any tracked repo (1M+ scanned)
+curl -s "https://api.scorecard.dev/projects/github.com/<org>/<repo>" | jq
+
+# 2. Run locally for repos not in the dataset (or for confirmation)
+scorecard --repo=github.com/<org>/<repo>
+```
+
+The `scripts/scorecard-local.sh` helper automates this alongside several other scanners. Run it during Phase 1 — most of the signals it produces belong here.
+
+What to look for in the result:
+
+- **Aggregate score above 7** is a meaningful positive signal. Below 5 is a meaningful negative one. Between is "look at the individual checks."
+- **`Token-Permissions: 10`** — workflows scope their tokens; defense against the `pull_request_target` exfiltration pattern.
+- **`Pinned-Dependencies: 8+`** — actions and deps pinned to SHAs/lockfiles; defense against tag-retargeting and registry compromise.
+- **`Signed-Releases`** — releases are cryptographically signed (Sigstore/cosign). Maps to SLSA L2+.
+- **`Branch-Protection`** — `main` requires reviews, status checks, can't be force-pushed.
+- **`Code-Review`** — recent commits actually went through review.
+- **`Dangerous-Workflow: 10`** — no `pull_request_target` with code checkout, no script-injectable contexts.
+- **`SAST`** — CodeQL or Semgrep runs in CI.
+- **`Vulnerabilities`** — no unpatched known-vuln deps right now.
+
+A low score in any one check is a question to ask, not a disqualification. Walk the failing checks, decide if the answer makes sense for the project's stage and scope.
+
+### OpenSSF Best Practices Badge
+
+Separate from Scorecard. The OpenSSF Best Practices Badge (formerly CII Best Practices) is a *self-attested* checklist, with three tiers — passing, silver, gold. A badge in the README is a positive signal: maintainers have walked through ~70 questions about their own practices and committed to the answers publicly.
+
+Look for the badge image or the badge URL pattern (`bestpractices.coreinfrastructure.org/projects/N`). Gold-tier projects are rare and significant — they require multiple developers, signed commits, structured release process. Silver and passing tiers are still meaningful.
+
+### SLSA provenance signals
+
+If the project publishes releases, check whether those releases include provenance metadata:
+
+```bash
+# List release assets — do you see anything matching these patterns?
+gh release list --repo <org>/<repo>
+gh release view <tag> --repo <org>/<repo> --json assets
+
+# Indicators in asset names:
+#   *.intoto.jsonl                 → SLSA provenance (in-toto attestation)
+#   *.sig / *.cosign.bundle        → cosign signature
+#   sbom.cdx.json / sbom.spdx.json → SBOM
+#   checksums.txt                  → integrity manifest
+```
+
+Presence of `*.intoto.jsonl` means the project produces SLSA-style provenance. You can verify it against a downloaded artifact:
+
+```bash
+slsa-verifier verify-artifact <artifact> \
+  --provenance-path <provenance.intoto.jsonl> \
+  --source-uri github.com/<org>/<repo> \
+  --source-tag <tag>
+```
+
+Successful verification is concrete evidence — not a vibe check — that the artifact corresponds to the source repo and tag claimed. See `references/release-engineering.md` for what the producer side of this looks like, which is also what a high-maturity project's CI is doing.
+
 ## 6. Git history smell test
 
 ```bash

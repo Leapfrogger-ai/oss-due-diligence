@@ -14,15 +14,23 @@ The work happens in three phases. They are ordered: each builds on what the last
 ## When to use which phase
 
 **Phase 1 — General due diligence** (`references/phase-1-due-diligence.md`)
-The default starting point. Triggered by: "is this repo safe", "review this project", "should I use X", "check this out before I install it". Establishes who's behind it, whether it's what it claims to be, code quality posture, obvious safety/security signals. Sufficient on its own for low-stakes tools the user runs in a sandbox.
+The default starting point. Triggered by: "is this repo safe", "review this project", "should I use X", "check this out before I install it". Establishes who's behind it, whether it's what it claims to be, code quality posture, obvious safety/security signals. Includes OpenSSF Scorecard signals, OpenSSF Best Practices Badge, and SLSA provenance signals. Sufficient on its own for low-stakes tools the user runs in a sandbox.
 
 **Phase 2 — Adversarial red-team** (`references/phase-2-redteam.md`)
-Triggered by: "red-team this", "look harder", "any backdoors", "phone-home", "sleeper cell", "supply-chain attacks", or whenever the repo will get production credentials, run on real user data, or be embedded in something the user ships. Goes looking for the specific shapes of bad behavior — not a vibe check.
+Triggered by: "red-team this", "look harder", "any backdoors", "phone-home", "sleeper cell", "supply-chain attacks", or whenever the repo will get production credentials, run on real user data, or be embedded in something the user ships. Goes looking for the specific shapes of bad behavior — not a vibe check. Includes static analysis (SAST), committed-secret scanning, and verification of any signed releases / SLSA provenance the project publishes.
 
 **Phase 3 — Defensive operating posture** (`references/phase-3-operating-posture.md`)
-Triggered by: "I'm going to fork this", "we want to build on this", "how do we use this safely", "how do we keep watching this over time". This is forward-looking — the methodology for *living with* a third-party dependency, not just deciding whether to adopt it once.
+Triggered by: "I'm going to fork this", "we want to build on this", "how do we use this safely", "how do we keep watching this over time". This is forward-looking — the methodology for *living with* a third-party dependency, not just deciding whether to adopt it once. Leads with the four highest-leverage individual defenses (disable install scripts, lockfile-strict installs, SHA-pinned actions, branch protection with no bypass).
 
-A worked end-to-end example covering all three phases is in `examples/wuphf-review.md`.
+**Phase 4 — Incident response** (`references/phase-4-incident-response.md`)
+Triggered by: "a CVE just dropped on a dep we use", "a maintainer got compromised", "our scanner is alerting on a transitive dep", "we found something weird in this dep at runtime". This is what to do when something goes wrong despite Phases 1-3. Triage, contain, eradicate, recover, learn.
+
+Two cross-cutting references support all phases:
+
+- `references/threat-modeling.md` — STRIDE and MITRE ATT&CK frameworks for *generating* checks for project types this skill doesn't pre-cover (kernel modules, hardware firmware, smart contracts, etc.).
+- `references/release-engineering.md` — what high-maturity projects' release processes look like (SLSA provenance, cosign signing, SBOMs). Useful both as a positive signal to look for during review, and as a recipe for the producer side when forking.
+
+A worked end-to-end example covering Phases 1-3 is in `examples/wuphf-review.md`.
 
 ## How to run the assessment
 
@@ -63,6 +71,10 @@ Read `references/phase-2-redteam.md` and walk through it. The output extends the
 
 If the user has decided (or is deciding) to actually adopt the project — fork, depend on, build with — give them the operating posture from `references/phase-3-operating-posture.md`. This is the part that's easy to skip and the part that pays off most. A clean Phase 1 + 2 result tells you the repo is okay *today*; Phase 3 is how you stay okay as the repo evolves and as your own usage grows.
 
+### Step 4 — Use Phase 4 when something goes wrong
+
+Phase 4 is for the *incident* case, not the assessment case. Trigger it when the user has already adopted a dep and now has a problem with it: a CVE dropped, a maintainer got compromised, a scanner alerted, runtime monitoring caught something unusual. Read `references/phase-4-incident-response.md` and walk the triage → contain → eradicate → recover → learn sequence. This is also useful pre-incident as a readiness checklist — what should be in place *before* the alert fires so the response is fast.
+
 ## Output format
 
 Structure the final response as a short verdict line, then the evidence. Don't bury the answer.
@@ -95,11 +107,34 @@ A few rules that matter more than they sound like they do:
 
 ## Tools and resources
 
-- `references/phase-1-due-diligence.md` — full Phase 1 checklist with grep patterns and what to look for.
-- `references/phase-2-redteam.md` — Phase 2 adversarial checks; the specific shapes of bad behavior to search for.
-- `references/phase-3-operating-posture.md` — Phase 3 defensive practices for adopting and maintaining third-party code.
+References:
+
+- `references/phase-1-due-diligence.md` — Phase 1 checklist: identity, license, code-quality, OpenSSF Scorecard signals, Best Practices Badge, SLSA provenance signals.
+- `references/phase-2-redteam.md` — Phase 2 adversarial checks: phone-home, sleeper triggers, hidden execution, supply-chain footholds, dangerous CI, SAST, committed secrets, signed-release verification.
+- `references/phase-3-operating-posture.md` — Phase 3 defensive practices for adopting and maintaining third-party code, leading with the four highest-leverage individual defenses.
+- `references/phase-4-incident-response.md` — what to do when a dep you've adopted goes wrong.
+- `references/threat-modeling.md` — STRIDE and MITRE ATT&CK frameworks for generating checks for project types not pre-covered.
+- `references/release-engineering.md` — SLSA progression, cosign signing, SBOMs (both as positive signals to look for and as recipes for forks).
 - `references/threat-models.md` — common archetypes (CLI tool, agent harness, library, web service) and how the methodology adapts.
-- `examples/wuphf-review.md` — full worked example showing all three phases against a real repo.
+
+Examples:
+
+- `examples/wuphf-review.md` — full worked example showing Phases 1-3 against a real repo.
+
+Scripts (all run from inside a clone of the repo being reviewed):
+
 - `scripts/quick-survey.sh` — first-pass scan of a clone (file tree, sizes, lang breakdown, contributor count).
 - `scripts/find-risky-patterns.sh` — grep recipes for the specific patterns Phase 2 looks for.
-- `scripts/check-deps.sh` — dependency hygiene checks (Go, npm, Python, generic).
+- `scripts/check-deps.sh` — dependency hygiene checks (Go, npm, Python, Rust, generic).
+- `scripts/scorecard-local.sh` — automated scanner runner: OpenSSF Scorecard, gitleaks, osv-scanner, semgrep, trivy. Use what's installed; install more as needed.
+
+Recommended ordering during a review:
+
+1. Clone the repo (`git clone --depth 50`).
+2. Run `scripts/quick-survey.sh` for orientation.
+3. Walk Phase 1 (`references/phase-1-due-diligence.md`).
+4. Run `scripts/scorecard-local.sh` and `scripts/check-deps.sh` to populate the automated signals Phase 1 wants.
+5. If the user's context warrants it, walk Phase 2 (`references/phase-2-redteam.md`); use `scripts/find-risky-patterns.sh` to populate the manual pattern matches.
+6. If the user is adopting, walk Phase 3 (`references/phase-3-operating-posture.md`).
+7. If reviewing for an unusual archetype, also walk `references/threat-modeling.md`.
+8. Phase 4 is reserved for incident response — don't run it as part of an adoption review.
