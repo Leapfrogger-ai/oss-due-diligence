@@ -4,14 +4,6 @@ name: scorecard
 # We use the same tool we teach reviewers to use, applied to ourselves.
 #
 # Reference: https://github.com/ossf/scorecard-action
-#
-# IMPORTANT — verify the action SHAs before merging this workflow.
-# The version comments are best-effort and the SHAs were transcribed from
-# external sources. Run, for each `uses:` line below:
-#
-#   git ls-remote https://github.com/<owner>/<action> refs/tags/<tag>
-#
-# and confirm the SHA matches. Once verified, remove this comment block.
 
 on:
   branch_protection_rule:        # any change to branch protection rules
@@ -53,7 +45,7 @@ jobs:
           # Publish results to allow:
           #   - displaying the OpenSSF Scorecard badge on the README
           #   - public visibility of results at scorecard.dev
-          publish_results: false 
+          publish_results: false
 
       - name: Upload artifact (5-day retention)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
