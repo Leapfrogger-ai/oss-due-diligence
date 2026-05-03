@@ -45,7 +45,7 @@ jobs:
           # Publish results to allow:
           #   - displaying the OpenSSF Scorecard badge on the README
           #   - public visibility of results at scorecard.dev
-          publish_results: false
+          publish_results: true 
 
       - name: Upload artifact (5-day retention)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
