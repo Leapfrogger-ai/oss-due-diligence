@@ -1,0 +1,97 @@
+name: release
+
+# Builds a release tarball of the skill, generates SLSA L3 provenance via the
+# official slsa-framework reusable workflow, and attaches both to a GitHub
+# Release. Triggered by pushing a `v*` tag to main.
+#
+# Action SHAs are pinned (see existing workflows for the same pattern). The
+# SLSA generator is the one deliberate exception — it MUST be referenced by
+# tag, because the SLSA verifier validates the workflow ref against the tag
+# form. Pinning to SHA breaks downstream SLSA verification.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write   # to create the GitHub Release and upload assets
+    outputs:
+      digest: ${{ steps.hash.outputs.digest }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          fetch-depth: 0          # for SOURCE_DATE_EPOCH below
+          persist-credentials: false
+
+      - name: Set deterministic SOURCE_DATE_EPOCH from commit timestamp
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)" >> "$GITHUB_ENV"
+
+      - name: Build skill tarball
+        id: pack
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF#refs/tags/}"
+          name="oss-due-diligence-${tag}.tar.gz"
+          mkdir -p dist
+
+          # Skill artifact: everything a consumer needs to drop into
+          # ~/.claude/skills/oss-due-diligence/. Repository plumbing
+          # (.github/, docs/, lint configs) is excluded — those are for
+          # maintaining this repo, not for skill consumers.
+          tar --sort=name \
+              --owner=0 --group=0 --numeric-owner \
+              --mtime="@${SOURCE_DATE_EPOCH}" \
+              --exclude='./.git' \
+              --exclude='./.github' \
+              --exclude='./.gitignore' \
+              --exclude='./.markdownlint.json' \
+              --exclude='./docs' \
+              --exclude='./dist' \
+              --exclude='./CHANGELOG.md' \
+              -czf "dist/${name}" .
+
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+
+      - name: Compute checksum
+        id: hash
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum *.tar.gz) > dist/checksums.txt
+          # base64-encode the checksums file as input for the SLSA generator
+          echo "digest=$(base64 -w0 < dist/checksums.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release and upload artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # --verify-tag ensures the tag exists and matches the pushed ref.
+          # Notes are left empty here; CHANGELOG.md is the source of truth.
+          gh release create "$TAG" \
+            --title "$TAG" \
+            --notes "See [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/CHANGELOG.md) for changes in this release." \
+            --verify-tag \
+            dist/*.tar.gz dist/checksums.txt
+
+  provenance:
+    needs: [build]
+    permissions:
+      actions: read       # to read workflow run info
+      id-token: write     # OIDC keyless signing via Sigstore
+      contents: write     # to attach provenance to the Release
+    # NOTE: pinned by tag (not SHA) — SLSA verifier requirement. Update
+    # the version below before cutting a release; verify the latest at:
+    #   https://github.com/slsa-framework/slsa-github-generator/releases
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.0.0
+    with:
+      base64-subjects: ${{ needs.build.outputs.digest }}
+      provenance-name: oss-due-diligence.intoto.jsonl
+      upload-assets: true
