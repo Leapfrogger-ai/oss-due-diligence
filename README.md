@@ -1,5 +1,8 @@
 # oss-due-diligence
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Leapfrogger-ai/oss-due-diligence/badge)](https://scorecard.dev/viewer/?uri=github.com/Leapfrogger-ai/oss-due-diligence)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A Claude skill for technical due diligence, security threat assessment, and red-team review of open-source repositories and third-party dependencies.
 
 ## What it does
