@@ -1,0 +1,51 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Linux
+*~
+.directory
+.Trash-*
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.~lock.*
+*.iml
+
+# Claude / agent harnesses occasionally drop these
+.claude-cache/
+.cursor/
+.windsurf/
+
+# Local notes / scratch — keep work-in-progress out of the repo
+SCRATCH.md
+NOTES.md
+TODO.md
+*.local.md
+*.draft.md
+local/
+scratch/
+
+# Test output from running the scripts against a real repo
+/test-output/
+/sample-clones/
+*.review.txt
+
+# Python (for any future helpers)
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Node (the skill itself doesn't use Node, but reviewers cloning into a working
+# tree might)
+node_modules/
+
+# Archives produced when packaging the skill for distribution
+*.zip
+*.tar.gz

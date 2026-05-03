@@ -1,0 +1,101 @@
+name: lint
+
+# Modeled on the practices the skill itself teaches:
+#   - actions pinned to full commit SHAs, version tag in a comment
+#   - default permissions empty; explicit per-job grants only as needed
+#   - third-party actions kept to a minimum; system packages used where
+#     they're a reasonable substitute
+#   - no pull_request_target, no workflow_run, no repository_dispatch
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  markdownlint:
+    name: markdown
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+
+      # markdownlint-cli2 is installed via npm against a pinned version rather
+      # than using a third-party marketplace action. Fewer trust boundaries,
+      # and the version is explicit in this file.
+      - name: Install markdownlint-cli2
+        run: npm install -g markdownlint-cli2@0.18.1
+
+      - name: Run markdownlint
+        run: markdownlint-cli2 "**/*.md" "#node_modules"
+
+  shellcheck:
+    name: shell
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+
+      # Use the system-package shellcheck instead of a marketplace action.
+      # ubuntu-latest already ships shellcheck preinstalled; this step makes
+      # the version visible in logs.
+      - name: Show shellcheck version
+        run: shellcheck --version
+
+      - name: Run shellcheck on scripts/
+        run: |
+          set -e
+          # Find every script under scripts/. Use -print0 to handle any
+          # filenames with spaces (none today, but cheap insurance).
+          find scripts -type f \( -name '*.sh' -o -name '*.bash' \) -print0 \
+            | xargs -0 shellcheck --severity=warning --shell=bash
+
+  # Sanity check: SKILL.md must exist and have valid YAML frontmatter
+  # with name + description. This is the contract Claude relies on to
+  # autoload the skill — breaking it silently would defeat the whole point.
+  skill-frontmatter:
+    name: skill-frontmatter
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+
+      - name: Validate SKILL.md frontmatter
+        run: |
+          set -euo pipefail
+          if [ ! -f SKILL.md ]; then
+            echo "::error::SKILL.md is missing"; exit 1
+          fi
+          python3 - <<'PY'
+          import re, sys
+          src = open('SKILL.md').read()
+          m = re.match(r'^---\n(.*?)\n---\n', src, re.DOTALL)
+          if not m:
+              print("SKILL.md must start with YAML frontmatter delimited by ---", file=sys.stderr)
+              sys.exit(1)
+          fm = m.group(1)
+          for required in ('name:', 'description:'):
+              if required not in fm:
+                  print(f"SKILL.md frontmatter missing required field: {required}", file=sys.stderr)
+                  sys.exit(1)
+          # description should be substantive — autoloading depends on it
+          desc_match = re.search(r'description:\s*(.+?)(?:\n[a-z_]+:|\Z)', fm, re.DOTALL)
+          if desc_match:
+              desc = desc_match.group(1).strip()
+              if len(desc) < 80:
+                  print(f"SKILL.md description is too short ({len(desc)} chars) — skill will under-trigger", file=sys.stderr)
+                  sys.exit(1)
+          print("SKILL.md frontmatter looks good.")
+          PY
